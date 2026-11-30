@@ -163,9 +163,8 @@ class _UserMenuDialogState extends ConsumerState<UserMenuDialog> {
                 padding: const EdgeInsets.symmetric(
                   horizontal: _cardHorizontalPadding,
                 ),
-                child: InkWell(
-                  mouseCursor: SystemMouseCursors.click,
-                  borderRadius: BorderRadius.circular(8),
+                child: _StatusRow(
+                  status: status,
                   onTap: () async {
                     Navigator.pop(context);
                     await showDialog<void>(
@@ -173,48 +172,6 @@ class _UserMenuDialogState extends ConsumerState<UserMenuDialog> {
                       builder: (_) => const SetStatusDialog(),
                     );
                   },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: colors.divider),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Row(
-                      children: [
-                        if (status.hasCustomStatus)
-                          Text(
-                            status.emoji ?? '😶',
-                            style: const TextStyle(fontSize: 18),
-                          )
-                        else
-                          Icon(
-                            Icons.sentiment_satisfied_alt_outlined,
-                            color: colors.textHint,
-                            size: 20,
-                          ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            status.hasCustomStatus
-                                ? (status.text ?? 'Status set')
-                                : 'Update your status',
-                            style: TextStyle(
-                              color: status.hasCustomStatus
-                                  ? colors.textPrimary
-                                  : colors.textHint,
-                              fontSize: 13,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ),
               const SizedBox(height: 8),
@@ -425,6 +382,78 @@ class _MenuItemButton extends StatelessWidget {
             ),
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusRow extends StatefulWidget {
+  const _StatusRow({required this.status, required this.onTap});
+
+  final UserStatus status;
+  final VoidCallback onTap;
+
+  @override
+  State<_StatusRow> createState() => _StatusRowState();
+}
+
+class _StatusRowState extends State<_StatusRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final status = widget.status;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: InkWell(
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(8),
+        onTap: widget.onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            border: Border.all(color: colors.divider),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              if (status.hasCustomStatus)
+                Text(status.emoji ?? '😶', style: const TextStyle(fontSize: 18))
+              else if (_hovered)
+                const Text(
+                  '😊',
+                  key: ValueKey('status_hover_emoji'),
+                  style: TextStyle(fontSize: 17),
+                )
+              else
+                Icon(
+                  Icons.sentiment_satisfied_alt_outlined,
+                  color: colors.textHint,
+                  size: 20,
+                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  status.hasCustomStatus
+                      ? (status.text ?? 'Status set')
+                      : 'Update your status',
+                  style: TextStyle(
+                    color: status.hasCustomStatus
+                        ? colors.textPrimary
+                        : colors.textHint,
+                    fontSize: 13,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

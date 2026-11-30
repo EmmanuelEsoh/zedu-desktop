@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:zedu/core/core.dart';
 import 'package:zedu/features/features.dart';
 
@@ -150,6 +151,51 @@ void main() {
       expect(find.text('Sign out of test-org'), findsNothing);
     },
   );
+
+  testWidgets('Update your status shows a yellow smiley only while hovered', (
+    tester,
+  ) async {
+    await pumpOpenMenu(
+      tester,
+      FakeAuthNotifier(
+        initial: AuthState(
+          status: AuthStatus.authenticated,
+          user: _buildUser(),
+        ),
+      ),
+    );
+
+    Future<void> hover(Finder finder) async {
+      await tester.sendEventToBinding(
+        PointerHoverEvent(
+          position: tester.getCenter(finder),
+          kind: PointerDeviceKind.mouse,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final greyIcon = find.byIcon(Icons.sentiment_satisfied_alt_outlined);
+    final emoji = find.byKey(const ValueKey('status_hover_emoji'));
+    final row = find
+        .ancestor(
+          of: find.text('Update your status'),
+          matching: find.byType(InkWell),
+        )
+        .first;
+
+    expect(greyIcon, findsOneWidget);
+    expect(emoji, findsNothing);
+
+    await hover(row);
+    expect(greyIcon, findsNothing);
+    expect(emoji, findsOneWidget);
+    expect(tester.widget<Text>(emoji).data, '😊');
+
+    await hover(find.text('Set yourself as away'));
+    expect(greyIcon, findsOneWidget);
+    expect(emoji, findsNothing);
+  });
 
   group('UserMenuDialog presence toggle', () {
     testWidgets('shows Active presence with an away action while online', (
