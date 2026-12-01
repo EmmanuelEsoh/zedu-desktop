@@ -15,6 +15,19 @@ final _general = Channel(
   membersCount: 1,
 );
 
+Channel _unjoinedChannel() => Channel(
+  id: 'c-2',
+  name: 'random',
+  description: 'A channel to preview.',
+  organisationId: 'org-1',
+  isPrivate: false,
+  ownerId: 'u-1',
+  archived: false,
+  unreadCount: 0,
+  membersCount: 4,
+  hasAccess: false,
+);
+
 /// Answers each load with the next result, repeating the last one.
 class _FakeChannelNotifier extends ChannelNotifier {
   _FakeChannelNotifier(this.results);
@@ -32,11 +45,18 @@ class _FakeChannelNotifier extends ChannelNotifier {
   }
 }
 
-Future<void> _pump(WidgetTester tester, List<List<Channel>?> results) async {
+Future<void> _pump(
+  WidgetTester tester,
+  List<List<Channel>?> results, {
+  ChannelRepository? repository,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         channelProvider.overrideWith(() => _FakeChannelNotifier(results)),
+        workspaceProvider.overrideWith(_FakeWorkspaceNotifier.new),
+        if (repository != null)
+          channelRepositoryProvider.overrideWithValue(repository),
       ],
       child: buildTestMaterialApp(const Scaffold(body: ChannelDirectoryView())),
     ),
@@ -45,6 +65,23 @@ Future<void> _pump(WidgetTester tester, List<List<Channel>?> results) async {
 }
 
 class _MockChannelRepository extends Mock implements ChannelRepository {}
+
+class _FakeWorkspaceNotifier extends WorkspaceNotifier {
+  @override
+  WorkspaceState build() => const WorkspaceState(
+    selectedWorkspace: Workspace(id: 'org-1', name: 'Test org', avatar: ''),
+  );
+}
+
+class _JoiningChannelRepository extends Mock implements ChannelRepository {
+  final joined = <String>[];
+
+  @override
+  Future<Result<void>> joinChannel(String channelId) async {
+    joined.add(channelId);
+    return const Success<void>(null);
+  }
+}
 
 void main() {
   testWidgets('a left public channel stays listed with Join (Ziki #2922)', (
@@ -146,26 +183,76 @@ void main() {
   });
 
   testWidgets('shows Join button for channels without access', (tester) async {
-    final unjoined = Channel(
-      id: 'c-2',
-      name: 'random',
-      description: '',
-      organisationId: 'org-1',
-      isPrivate: false,
-      ownerId: 'u-1',
-      archived: false,
-      unreadCount: 0,
-      membersCount: 1,
-      hasAccess: false,
-    );
-
     await _pump(tester, [
-      [_general, unjoined],
+      [_general, _unjoinedChannel()],
     ]);
 
     expect(find.text('general'), findsOneWidget);
     expect(find.text('random'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Join'), findsOneWidget);
+  });
+
+  testWidgets('selecting an unjoined channel previews it without joining', (
+    tester,
+  ) async {
+    final repository = _JoiningChannelRepository();
+    await _pump(tester, [
+      [_general, _unjoinedChannel()],
+    ], repository: repository);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChannelDirectoryView)),
+    );
+
+    await tester.tap(find.text('random'));
+    await tester.pumpAndSettle();
+
+    expect(repository.joined, isEmpty);
+    expect(container.read(activeChatProvider).id, 'general');
+    expect(find.text('Channel preview'), findsOneWidget);
+    expect(find.text('4 members'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'View channel'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Join'), findsOneWidget);
+  });
+
+  testWidgets('View channel opens the preview without joining', (tester) async {
+    final repository = _JoiningChannelRepository();
+    await _pump(tester, [
+      [_general, _unjoinedChannel()],
+    ], repository: repository);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChannelDirectoryView)),
+    );
+
+    await tester.tap(find.text('random'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, 'View channel'));
+    await tester.pumpAndSettle();
+
+    expect(repository.joined, isEmpty);
+    expect(container.read(activeChatProvider).type, ActiveChatType.channel);
+    expect(container.read(activeChatProvider).id, 'random');
+    expect(container.read(activeChatProvider).channelId, 'c-2');
+  });
+
+  testWidgets('Join in the preview is the only action that joins', (
+    tester,
+  ) async {
+    final repository = _JoiningChannelRepository();
+    await _pump(tester, [
+      [_general, _unjoinedChannel()],
+    ], repository: repository);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChannelDirectoryView)),
+    );
+
+    await tester.tap(find.text('random'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+    await tester.pumpAndSettle();
+
+    expect(repository.joined, ['c-2']);
+    expect(container.read(activeChatProvider).type, ActiveChatType.channel);
+    expect(container.read(activeChatProvider).channelId, 'c-2');
   });
 
   group('create-channel actions (Ziki #2863)', () {
