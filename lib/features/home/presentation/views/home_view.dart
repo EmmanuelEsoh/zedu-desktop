@@ -477,7 +477,13 @@ class HomeChatArea extends ConsumerWidget {
     // Shows the channel picked in the sidebar: its messages, or the welcome
     // text while it has none.
     final chat = ref.watch(activeChatProvider);
-    final channels = ref.watch(channelProvider).value ?? const <Channel>[];
+    final workspaceId = ref.watch(currentOrgIdProvider);
+    final channels = (ref.watch(channelProvider).value ?? const <Channel>[])
+        .where(
+          (channel) =>
+              channel.organisationId.isEmpty ||
+              channel.organisationId == workspaceId,
+        );
     final channelName = chat.type == ActiveChatType.channel
         ? (chat.id ?? 'general')
         : 'general';
@@ -495,7 +501,7 @@ class HomeChatArea extends ConsumerWidget {
         }
       }
     }
-    if (selected == null) {
+    if (selected == null && pickedId == null) {
       for (final item in channels) {
         if (item.name.toLowerCase() == channelName.toLowerCase()) {
           selected = item;
@@ -504,7 +510,9 @@ class HomeChatArea extends ConsumerWidget {
       }
     }
 
-    final channelId = selected?.id ?? '';
+    final isPrivatePreview =
+        selected != null && selected.isPrivate && !selected.hasAccess;
+    final channelId = isPrivatePreview ? '' : selected?.id ?? '';
     final welcome = _buildWelcomeScreen(context, channelName);
     // Until these load, or if loading fails, the composer simply suggests nobody.
     final members = channelId.isEmpty
@@ -536,7 +544,9 @@ class HomeChatArea extends ConsumerWidget {
       children: [
         _buildChatHeader(context, channelName, selected),
         Expanded(
-          child: channelId.isEmpty
+          child: isPrivatePreview
+              ? const Center(child: Text('This channel is private.'))
+              : channelId.isEmpty
               ? welcome
               : ChannelMessageList(
                   key: ValueKey(channelId),
@@ -547,6 +557,8 @@ class HomeChatArea extends ConsumerWidget {
         ),
         if (selected?.archived == true)
           _ArchivedChannelBanner(channelName: channelName)
+        else if (isPrivatePreview || (pickedId != null && selected == null))
+          const SizedBox.shrink()
         else if (selected != null && !selected.hasAccess)
           _ChannelPreviewBanner(channel: selected, channelName: channelName)
         else

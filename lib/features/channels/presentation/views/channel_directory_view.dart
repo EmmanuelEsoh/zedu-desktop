@@ -61,19 +61,42 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
 
   /// Joins only when the user presses Join, then opens the conversation.
   Future<void> _joinChannel(Channel channel) async {
+    final workspaceId = ref.read(currentOrgIdProvider);
     final result = await ref
         .read(channelProvider.notifier)
         .joinChannel(channel.id);
-    if (result is Success<void> && mounted) _viewChannel(channel);
+    if (result is Success<void> &&
+        mounted &&
+        ref.read(currentOrgIdProvider) == workspaceId) {
+      _viewChannel(channel);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final workspaceId = ref.watch(currentOrgIdProvider);
+    ref.listen(currentOrgIdProvider, (_, _) {
+      setState(() => _previewChannel = null);
+    });
     final channelState = ref.watch(channelProvider);
     final colors = context.colors;
     final textTheme = context.textTheme;
 
-    final channels = channelState.value ?? const <Channel>[];
+    final channels = (channelState.value ?? const <Channel>[])
+        .where(
+          (channel) =>
+              channel.organisationId.isEmpty ||
+              channel.organisationId == workspaceId,
+        )
+        .toList();
+    final preview = channels
+        .where(
+          (channel) =>
+              channel.id == _previewChannel?.id &&
+              !channel.hasAccess &&
+              !channel.archived,
+        )
+        .firstOrNull;
     final filteredChannels = filterChannels(channels, _searchQuery);
 
     return Column(
@@ -160,8 +183,8 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: _previewChannel != null
-              ? _buildChannelPreview(_previewChannel!, colors, textTheme)
+          child: preview != null
+              ? _buildChannelPreview(preview, colors, textTheme)
               : _showArchived
               ? ArchivedChannelList(searchQuery: _searchQuery)
               : channelState.isLoading
@@ -296,9 +319,7 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
                         ],
                       ),
                       onTap: () {
-                        if (!channel.hasAccess &&
-                            !channel.archived &&
-                            !channel.isPrivate) {
+                        if (!channel.hasAccess && !channel.archived) {
                           // Selecting an unjoined channel only previews it.
                           // Membership changes when the user presses Join.
                           setState(() => _previewChannel = channel);
@@ -431,12 +452,13 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
                       icon: const Icon(Icons.visibility_outlined, size: 18),
                       label: const Text('View channel'),
                     ),
-                    FilledButton.icon(
-                      key: const ValueKey('join-channel-preview-button'),
-                      onPressed: () => _joinChannel(channel),
-                      icon: const Icon(Icons.group_add_outlined, size: 18),
-                      label: const Text('Join'),
-                    ),
+                    if (!channel.isPrivate)
+                      FilledButton.icon(
+                        key: const ValueKey('join-channel-preview-button'),
+                        onPressed: () => _joinChannel(channel),
+                        icon: const Icon(Icons.group_add_outlined, size: 18),
+                        label: const Text('Join'),
+                      ),
                   ],
                 ),
               ],

@@ -163,6 +163,14 @@ class _PreviewChannelNotifier extends ChannelNotifier {
   ];
 }
 
+class _PrivatePreviewChannelNotifier extends ChannelNotifier {
+  @override
+  Future<List<Channel>> build() async => [
+    _channel('general'),
+    _channel('random', hasAccess: false).copyWith(isPrivate: true),
+  ];
+}
+
 class _CaseChannelNotifier extends ChannelNotifier {
   @override
   Future<List<Channel>> build() async => [
@@ -282,6 +290,30 @@ void main() {
       expect(repository.joined, ['channel-random']);
       expect(find.byType(DmMessageComposer), findsOneWidget);
       expect(find.textContaining('is a preview'), findsNothing);
+    });
+
+    testWidgets('a private preview does not open history or offer Join', (
+      tester,
+    ) async {
+      final repository = _JoiningChannelRepository();
+      await pumpSidebarAndChat(
+        tester,
+        channels: _PrivatePreviewChannelNotifier.new,
+        repository: repository,
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(HomeChatArea)),
+      );
+      container
+          .read(activeChatProvider.notifier)
+          .selectChannel('random', channelId: 'channel-random');
+      await tester.pumpAndSettle();
+
+      expect(find.text('This channel is private.'), findsOneWidget);
+      expect(find.byType(ChannelMessageList), findsNothing);
+      expect(find.byType(DmMessageComposer), findsNothing);
+      expect(find.text('Join'), findsNothing);
+      expect(repository.joined, isEmpty);
     });
 
     testWidgets('shows the channel topic in the header when set (#2852)', (

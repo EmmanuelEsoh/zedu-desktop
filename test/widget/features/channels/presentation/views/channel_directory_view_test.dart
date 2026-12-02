@@ -67,6 +67,12 @@ Future<void> _pump(
 class _MockChannelRepository extends Mock implements ChannelRepository {}
 
 class _FakeWorkspaceNotifier extends WorkspaceNotifier {
+  void switchToAnotherWorkspace() {
+    state = const WorkspaceState(
+      selectedWorkspace: Workspace(id: 'org-2', name: 'Other org', avatar: ''),
+    );
+  }
+
   @override
   WorkspaceState build() => const WorkspaceState(
     selectedWorkspace: Workspace(id: 'org-1', name: 'Test org', avatar: ''),
@@ -100,6 +106,7 @@ void main() {
             ]),
           ),
           channelRepositoryProvider.overrideWithValue(repository),
+          workspaceProvider.overrideWith(_FakeWorkspaceNotifier.new),
         ],
         child: buildTestMaterialApp(
           const Scaffold(body: ChannelDirectoryView()),
@@ -212,6 +219,43 @@ void main() {
     expect(find.text('4 members'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'View channel'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, 'Join'), findsOneWidget);
+  });
+
+  testWidgets('workspace changes clear preview and reject a stale join', (
+    tester,
+  ) async {
+    final repository = _JoiningChannelRepository();
+    await _pump(tester, [
+      [_general, _unjoinedChannel()],
+    ], repository: repository);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChannelDirectoryView)),
+    );
+    await tester.tap(find.text('random'));
+    await tester.pumpAndSettle();
+    final join = tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Join'))
+        .onPressed!;
+    (container.read(workspaceProvider.notifier) as _FakeWorkspaceNotifier)
+        .switchToAnotherWorkspace();
+    join();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Channel preview'), findsNothing);
+    expect(repository.joined, isEmpty);
+  });
+
+  testWidgets('private directory previews have no Join action', (tester) async {
+    final repository = _JoiningChannelRepository();
+    await _pump(tester, [
+      [_unjoinedChannel().copyWith(isPrivate: true)],
+    ], repository: repository);
+    await tester.tap(find.text('random'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Channel preview'), findsOneWidget);
+    expect(find.text('Join'), findsNothing);
+    expect(repository.joined, isEmpty);
   });
 
   testWidgets('View channel opens the preview without joining', (tester) async {
