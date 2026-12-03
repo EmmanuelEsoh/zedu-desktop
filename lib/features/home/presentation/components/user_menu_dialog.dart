@@ -71,6 +71,13 @@ class _UserMenuDialogState extends ConsumerState<UserMenuDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              // Anchor focus inside the menu as it opens, so the first Tab
+              // lands on the status row rather than walking the app behind it.
+              const Focus(
+                autofocus: true,
+                debugLabel: 'profile menu focus',
+                child: SizedBox.shrink(),
+              ),
               // ── Profile header ─────────────────────────────────────────────
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -400,6 +407,7 @@ class _StatusRow extends StatefulWidget {
 
 class _StatusRowState extends State<_StatusRow> {
   bool _hovered = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -412,6 +420,9 @@ class _StatusRowState extends State<_StatusRow> {
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
         borderRadius: BorderRadius.circular(8),
+        onFocusChange: (focused) {
+          if (mounted) setState(() => _focused = focused);
+        },
         onTap: widget.onTap,
         child: Container(
           width: double.infinity,
@@ -424,7 +435,7 @@ class _StatusRowState extends State<_StatusRow> {
             children: [
               if (status.hasCustomStatus)
                 Text(status.emoji ?? '😶', style: const TextStyle(fontSize: 18))
-              else if (_hovered)
+              else if (_hovered || _focused)
                 const Text(
                   '😊',
                   key: ValueKey('status_hover_emoji'),
